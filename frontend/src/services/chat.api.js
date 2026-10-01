@@ -1,7 +1,6 @@
 import axios from "axios";
-
 const API = axios.create({
-  baseURL: "http://localhost:3000/api",
+  baseURL: `${import.meta.env.VITE_API_URL}/api`,
   withCredentials: true,
 });
 
@@ -19,8 +18,26 @@ export const getSingleChat = async (id) => {
   const { data } = await API.get(`/chat/${id}`);
   return data;
 };
-
 export const saveMessage = async (payload) => {
-  const { data } = await API.post("/chat/message", payload);
+  const response = await fetch(
+      `${import.meta.env.VITE_API_URL}/api/chat/message`,
+    {
+      method: "POST",
+      credentials: "include",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(payload),
+    },
+  );
+
+  const data = await response.json();
+
+  if (!response.ok) {
+    throw new Error(
+      data.message || "Failed to save message",
+    );
+  }
+
   return data;
 };

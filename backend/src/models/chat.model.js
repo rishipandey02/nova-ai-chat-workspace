@@ -6,13 +6,24 @@ const messageSchema = new mongoose.Schema(
       type: String,
       enum: ["user", "assistant"],
     },
+
     content: {
       type: String,
     },
+
+   attachment: {
+  type: {
+    type: String,
+    enum: ["image", "pdf"],
+  },
+  name: String,
+  mimeType: String,
+  url: String,
+  extractedText: String,
+}
   },
   { timestamps: true },
 );
-
 const chatSchema = new mongoose.Schema(
   {
     user: {

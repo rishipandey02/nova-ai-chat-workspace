@@ -10,7 +10,8 @@ import "./config/passport.js";
 import chatRouter from "./routes/chat.route.js";
 import aiRouter from "./routes/ai.route.js";
 import mediaRouter from "./routes/media.route.js";
-
+import pdfRouter from "./routes/pdf.route.js";
+import MongoStore from "connect-mongo";
 
 const app = express();
 
@@ -19,20 +20,32 @@ app.use(morgan("dev"));
 app.use(cookieParser());
 app.use(
   cors({
-    origin: "http://localhost:5173",
-    credentials: true,
-  }),
+  origin: config.CLIENT_URL,
+  credentials: true,
+})
 );
 
 app.use(
-  session({
-    secret: config.SESSION_SECRET,
-    resave: false,
-    saveUninitialized: false,
-    cookie: {
-      secure: false,
-    },
+session({
+  secret: config.SESSION_SECRET,
+  resave: false,
+  saveUninitialized: false,
+
+  store: MongoStore.create({
+    mongoUrl: config.MONGO_URI,
+    collectionName: "sessions",
   }),
+
+  cookie: {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite:
+      process.env.NODE_ENV === "production"
+        ? "none"
+        : "lax",
+    maxAge: 7 * 24 * 60 * 60 * 1000,
+  },
+})
 );
 
 app.use(passport.initialize());
@@ -45,6 +58,7 @@ app.get("/health", (req, res) => {
 app.use("/api/auth", authRouter);
 app.use("/api/chat", chatRouter);
 app.use("/api/ai", aiRouter);
-app.use("/api/media", mediaRouter)
+app.use("/api/media", mediaRouter);
+app.use("/api/pdf", pdfRouter);
 
 export default app;

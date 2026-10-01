@@ -1,102 +1,161 @@
-// import { ChatMistralAI } from "@langchain/mistralai";
-// import config from "../config/config.js";
-// import { tavilyTool } from "./tavily.service.js";
-
-// const model = new ChatMistralAI({
-//   model: "mistral-medium-latest",
-//   apiKey: config.MISTRAL_API_KEY,
-// });
-
-// export const generateAIResponse = async (message) => {
-//   try {
-//     const searchResults = await tavilyTool.invoke(message);
-//     const prompt = `You are an AI assistant
-
-// Internet Results: ${searchResults}
-
-// User Question:${message}`;
-
-// const response = await model.invoke(prompt)
-
-// return response.content
-
-//     // const stream = await model.stream(messages);
-
-//     // res.setHeader("Content-Type", "text/plain");
-//     // res.setHeader("Transfer-Encoding", "chunked");
-//     // let fullResponse = "";
-
-//     for await (const chunk of stream) {
-//       console.log(chunk.content);
-//       //   const content = chunk.content || "";
-//       //   fullResponse += content;
-//       res.write(chunk.content);
-//     }
-//     res.end();
-//     // return fullResponse;
-//   } catch (error) {
-//     console.log(error);
-//     res.status(500).json({ message: "something went wrong" });
-//   }
-// };
-
-
-import { ChatMistralAI } from "@langchain/mistralai";
-
+import { Mistral } from "@mistralai/mistralai";
 import config from "../config/config.js";
-
 import { tavilyTool } from "./tavily.service.js";
 
-const model = new ChatMistralAI({
-  model: "mistral-medium-latest",
-
+const mistral = new Mistral({
   apiKey: config.MISTRAL_API_KEY,
-
-  temperature: 0.7,
 });
 
-export const generateAIResponse =
-  async (messages, onChunk) => {
-    try {
-      // latest user message
-      const latestMessage =
-        messages[messages.length - 1]
-          ?.content || "";
+const MODEL = "mistral-medium-latest";
 
-      // tavily search
-      const searchResults =
-        await tavilyTool.invoke(
-          latestMessage
-        );
+export const generateChatTitle = async (content) => {
+  try {
+    const text =
+      typeof content === "string"
+        ? content.trim()
+        : "";
 
-      const prompt = `
+    if (!text) {
+      throw new Error(
+        "Content is required to generate chat title",
+      );
+    }
+
+    const response =
+      await mistral.chat.complete({
+        model: MODEL,
+        temperature: 0.2,
+        maxTokens: 20,
+        messages: [
+          {
+            role: "system",
+            content:
+              "Generate a short, descriptive title for this chat. Return only the title. Do not use quotes. Keep it under 6 words.",
+          },
+          {
+            role: "user",
+            content: text,
+          },
+        ],
+      });
+
+    const title =
+      response.choices?.[0]?.message?.content
+        ?.trim()
+        ?.replace(/^["']|["']$/g, "");
+
+    if (!title) {
+      throw new Error(
+        "AI returned an empty chat title",
+      );
+    }
+
+    return title.slice(0, 80);
+  } catch (error) {
+    console.error(
+      "Chat title generation error:",
+      error,
+    );
+
+    throw error;
+  }
+};
+
+export const generateAIResponse = async (messages, onEvent) => {
+  try {
+    const latestMessage =
+      messages[messages.length - 1]?.content?.trim() || "";
+
+    if (!latestMessage) {
+      throw new Error("Message is required");
+    }
+
+    /*
+     * The latest message may contain PDF content because the
+     * controller injects extracted PDF text into the AI context.
+     *
+     * Therefore we must NOT use the whole latest message as
+     * the Tavily query.
+     */
+
+    const pdfMarker = "\n\nAttached PDF:";
+
+    const markerIndex = latestMessage.indexOf(pdfMarker);
+
+    const searchQuery =
+      markerIndex !== -1
+        ? latestMessage.slice(0, markerIndex).trim()
+        : latestMessage;
+
+    if (!searchQuery) {
+      throw new Error("Search query is required");
+    }
+
+    console.log(
+      "TAVILY SEARCH QUERY:",
+      JSON.stringify(searchQuery),
+    );
+
+    console.log(
+      "TAVILY SEARCH QUERY LENGTH:",
+      searchQuery.length,
+    );
+
+    onEvent({
+      type: "status",
+      status: "searching",
+    });
+
+    const searchResults =
+      await tavilyTool.invoke(searchQuery);
+
+    const prompt = `
 You are a helpful AI assistant.
+
+Use the attached document content when the user asks about the document.
 
 Internet Results:
 ${searchResults}
 
 Conversation:
 ${messages
-  .map(
-    (msg) =>
-      `${msg.role}: ${msg.content}`
-  )
+  .map((msg) => `${msg.role}: ${msg.content || ""}`)
   .join("\n")}
 `;
 
-      // streaming response
-      const stream =
-        await model.stream(prompt);
+    onEvent({
+      type: "status",
+      status: "generating",
+    });
 
-      for await (const chunk of stream) {
-        const content =
-          chunk.content || "";
+    const stream = await mistral.chat.stream({
+      model: MODEL,
+      temperature: 0.7,
+      messages: [
+        {
+          role: "user",
+          content: prompt,
+        },
+      ],
+    });
 
-        onChunk(content);
+    for await (const chunk of stream) {
+      const content =
+        chunk.data?.choices?.[0]?.delta?.content || "";
+
+      if (content) {
+        onEvent({
+          type: "chunk",
+          content,
+        });
       }
-    } catch (error) {
-  console.log(error);
+    }
 
-  throw error;
-}
-  };
+    onEvent({
+      type: "done",
+    });
+  } catch (error) {
+    console.error("AI service error:", error);
+    throw error;
+  }
+};

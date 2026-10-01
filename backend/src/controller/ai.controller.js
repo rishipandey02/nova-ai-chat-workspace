@@ -1,73 +1,20 @@
-// import chatModel  from "../models/chat.model.js";
-// import { generateAIResponse } from "../services/ai.service.js";
-
-// export const askAI = async (req, res) => {
-//   try {
-//     const { chatId, message } = req.body;
-//     const chat = await chatModel.findById(chatId);
-
-//     chat.messages.push({
-//       role: "user",
-//       content: message,
-//     });
-
-//     const formattedMessages = chat.messages.map((msg) => ({
-//       role: msg.role,
-//       content: msg.content,
-//     }));
-
-//     res.setHeader("Content-Type", "text/plain");
-//     res.setHeader("Transfer-Encoding", "chunked");
-
-//     let fullResponse = "";
-//     const originalWrite = res.write.bind(res);
-//     res.write = (chunk) => {
-//       fullResponse += chunk;
-//       originalWrite(chunk);
-//     };
-
-//     res.on("finish",async () =>{
-//         chat.messages.push({
-//             role:"assistant",
-//             content:fullResponse
-//         })
-//         await chat.save()
-//     })
-
-
-//     // const aiResponse = await generateAIResponse(formattedMessages);
-//     await generateAIResponse(formattedMessages, res);
-
-//     //save assistent message
-
-//     // chat.messages.push({
-//     //   role: "assistant",
-//     //   content: aiResponse,
-//     // });
-
-//     // await chat.save();
-
-//     // res.json({ response: aiResponse });
-//   } catch (error) {
-//     console.log(error);
-//     res.status(500).json({
-//       message: error.message,
-//       stack:error.stack,
-//     });
-//   }
-// };
-
-
 import chatModel from "../models/chat.model.js";
-
 import { generateAIResponse } from "../services/ai.service.js";
 
 export const askAI = async (req, res) => {
   try {
-    const { chatId, message } = req.body;
+    const { chatId } = req.body;
 
-    const chat =
-      await chatModel.findById(chatId);
+    if (!chatId) {
+      return res.status(400).json({
+        message: "chatId is required",
+      });
+    }
+
+    const chat = await chatModel.findOne({
+      _id: chatId,
+      user: req.user._id,
+    });
 
     if (!chat) {
       return res.status(404).json({
@@ -75,50 +22,107 @@ export const askAI = async (req, res) => {
       });
     }
 
-    // save user message
-    chat.messages.push({
-      role: "user",
-      content: message,
-    });
+ const formattedMessages = chat.messages.map((msg) => {
+  let content = msg.content || "";
 
-    const formattedMessages =
-      chat.messages.map((msg) => ({
-        role: msg.role,
-        content: msg.content,
-      }));
+  if (
+    msg.attachment?.type === "pdf" &&
+    msg.attachment?.extractedText
+  ) {
+    content += `
+
+Attached PDF: ${msg.attachment.name}
+
+PDF Content:
+${msg.attachment.extractedText}
+`;
+  }
+
+  return {
+    role: msg.role,
+    content,
+  };
+});
 
     res.setHeader(
       "Content-Type",
-      "text/plain"
+      "application/x-ndjson; charset=utf-8",
+    );
+
+    res.setHeader(
+      "Cache-Control",
+      "no-cache, no-transform",
+    );
+
+    res.setHeader(
+      "X-Content-Type-Options",
+      "nosniff",
     );
 
     let fullResponse = "";
 
-    await generateAIResponse(
-      formattedMessages,
+    try {
+      await generateAIResponse(
+        formattedMessages,
+        (event) => {
+          if (event.type === "chunk") {
+            fullResponse += event.content;
+          }
 
-      (chunk) => {
-        fullResponse += chunk;
+          res.write(
+            JSON.stringify(event) + "\n",
+          );
+        },
+      );
+    } catch (error) {
+      console.error(
+        "AI generation failed:",
+        error,
+      );
 
-       res.write(String(chunk));
-      }
-    );
+    const isRateLimit =
+  error?.statusCode === 429 ||
+  error?.status === 429 ||
+  error?.response?.status === 429 ||
+  error?.message?.toLowerCase().includes("rate limit");
 
-    // save assistant message
-    chat.messages.push({
-      role: "assistant",
-      content: fullResponse,
-    });
+     const errorEvent = {
+  type: "error",
+  code: isRateLimit
+    ? "AI_RATE_LIMITED"
+    : "AI_GENERATION_FAILED",
+  message: isRateLimit
+    ? "AI service is temporarily rate limited. Please try again later."
+    : "Failed to generate AI response.",
+};
+      res.write(
+        JSON.stringify(errorEvent) + "\n",
+      );
+    }
 
-    await chat.save();
+    if (fullResponse) {
+      chat.messages.push({
+        role: "assistant",
+        content: fullResponse,
+      });
+
+      await chat.save();
+    }
 
     res.end();
   } catch (error) {
-    console.log(error);
+    console.error(
+      "AI controller error:",
+      error,
+    );
 
-    res.status(500).json({
-      message: error.message,
-      stack: error.stack,
-    });
+    if (!res.headersSent) {
+      return res.status(500).json({
+        message: "Failed to process AI request.",
+        code: "AI_REQUEST_FAILED",
+      });
+    }
+
+    res.end();
   }
 };

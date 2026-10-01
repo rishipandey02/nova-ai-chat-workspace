@@ -4,6 +4,8 @@
   "description": "",
   "main": "index.js",
   "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
     "test": "echo \"Error: no test specified\" && exit 1"
   },
   "keywords": [],
@@ -15,9 +17,13 @@
     "@langchain/core": "^0.2.36",
     "@langchain/mistralai": "^0.0.28",
     "@mistralai/mistralai": "^2.2.1",
+    "@pinecone-database/pinecone": "^7.2.0",
     "@tavily/core": "^0.7.3",
+    "cloudinary": "^2.11.0",
+    "connect-mongo": "^6.0.0",
     "cookie-parser": "^1.4.7",
     "cors": "^2.8.6",
+    "crypto": "^1.0.1",
     "dotenv": "^17.4.2",
     "express": "^5.2.1",
     "express-session": "^1.19.0",
@@ -27,6 +33,7 @@
     "morgan": "^1.10.1",
     "multer": "^2.1.1",
     "passport": "^0.7.0",
-    "passport-google-oauth20": "^2.0.0"
+    "passport-google-oauth20": "^2.0.0",
+    "pdf-parse": "^1.1.4"
   }
 }

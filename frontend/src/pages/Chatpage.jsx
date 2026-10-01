@@ -1,17 +1,15 @@
 import React from "react";
-
-import Sidebar from "../pages/Sidebar";
-
-import Chat from "../pages/Chat";
+import Sidebar from "./Sidebar";
+import Chat from "./Chat";
 
 const ChatPage = () => {
   return (
-    <div className="flex">
+    <div className="flex h-dvh w-full overflow-hidden bg-zinc-950">
       <Sidebar />
 
-      <div className="flex-1">
+      <main className="min-w-0 flex-1">
         <Chat />
-      </div>
+      </main>
     </div>
   );
 };
