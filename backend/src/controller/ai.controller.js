@@ -1,9 +1,15 @@
 import chatModel from "../models/chat.model.js";
-import { generateAIResponse } from "../services/ai.service.js";
+
+import {
+  generateAIResponse,
+} from "../services/ai.service.js";
 
 export const askAI = async (req, res) => {
   try {
-    const { chatId } = req.body;
+    const {
+      chatId,
+      documentId,
+    } = req.body;
 
     if (!chatId) {
       return res.status(400).json({
@@ -11,10 +17,11 @@ export const askAI = async (req, res) => {
       });
     }
 
-    const chat = await chatModel.findOne({
-      _id: chatId,
-      user: req.user._id,
-    });
+    const chat =
+      await chatModel.findOne({
+        _id: chatId,
+        user: req.user._id,
+      });
 
     if (!chat) {
       return res.status(404).json({
@@ -22,27 +29,11 @@ export const askAI = async (req, res) => {
       });
     }
 
- const formattedMessages = chat.messages.map((msg) => {
-  let content = msg.content || "";
-
-  if (
-    msg.attachment?.type === "pdf" &&
-    msg.attachment?.extractedText
-  ) {
-    content += `
-
-Attached PDF: ${msg.attachment.name}
-
-PDF Content:
-${msg.attachment.extractedText}
-`;
-  }
-
-  return {
-    role: msg.role,
-    content,
-  };
-});
+    const formattedMessages =
+      chat.messages.map((msg) => ({
+        role: msg.role,
+        content: msg.content || "",
+      }));
 
     res.setHeader(
       "Content-Type",
@@ -73,6 +64,10 @@ ${msg.attachment.extractedText}
             JSON.stringify(event) + "\n",
           );
         },
+        {
+          documentId: documentId || null,
+          userId: req.user._id.toString(),
+        },
       );
     } catch (error) {
       console.error(
@@ -80,21 +75,24 @@ ${msg.attachment.extractedText}
         error,
       );
 
-    const isRateLimit =
-  error?.statusCode === 429 ||
-  error?.status === 429 ||
-  error?.response?.status === 429 ||
-  error?.message?.toLowerCase().includes("rate limit");
+      const isRateLimit =
+        error?.statusCode === 429 ||
+        error?.status === 429 ||
+        error?.response?.status === 429 ||
+        error?.message
+          ?.toLowerCase()
+          .includes("rate limit");
 
-     const errorEvent = {
-  type: "error",
-  code: isRateLimit
-    ? "AI_RATE_LIMITED"
-    : "AI_GENERATION_FAILED",
-  message: isRateLimit
-    ? "AI service is temporarily rate limited. Please try again later."
-    : "Failed to generate AI response.",
-};
+      const errorEvent = {
+        type: "error",
+        code: isRateLimit
+          ? "AI_RATE_LIMITED"
+          : "AI_GENERATION_FAILED",
+        message: isRateLimit
+          ? "AI service is temporarily rate limited. Please try again later."
+          : "Failed to generate AI response.",
+      };
+
       res.write(
         JSON.stringify(errorEvent) + "\n",
       );
@@ -118,7 +116,8 @@ ${msg.attachment.extractedText}
 
     if (!res.headersSent) {
       return res.status(500).json({
-        message: "Failed to process AI request.",
+        message:
+          "Failed to process AI request.",
         code: "AI_REQUEST_FAILED",
       });
     }

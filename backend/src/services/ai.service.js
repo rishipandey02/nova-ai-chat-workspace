@@ -1,12 +1,6 @@
-import { Mistral } from "@mistralai/mistralai";
-import config from "../config/config.js";
+import { aiRuntime } from "../ai/aiRuntime.js";
 import { tavilyTool } from "./tavily.service.js";
-
-const mistral = new Mistral({
-  apiKey: config.MISTRAL_API_KEY,
-});
-
-const MODEL = "mistral-medium-latest";
+import { retrievalService } from "./retrieval.service.js";
 
 export const generateChatTitle = async (content) => {
   try {
@@ -21,23 +15,22 @@ export const generateChatTitle = async (content) => {
       );
     }
 
-    const response =
-      await mistral.chat.complete({
-        model: MODEL,
-        temperature: 0.2,
-        maxTokens: 20,
-        messages: [
-          {
-            role: "system",
-            content:
-              "Generate a short, descriptive title for this chat. Return only the title. Do not use quotes. Keep it under 6 words.",
-          },
-          {
-            role: "user",
-            content: text,
-          },
-        ],
-      });
+    const response = await aiRuntime.generate({
+      task: "title",
+      temperature: 0.2,
+      maxTokens: 20,
+      messages: [
+        {
+          role: "system",
+          content:
+            "Generate a short, descriptive title for this chat. Return only the title. Do not use quotes. Keep it under 6 words.",
+        },
+        {
+          role: "user",
+          content: text,
+        },
+      ],
+    });
 
     const title =
       response.choices?.[0]?.message?.content
@@ -61,8 +54,17 @@ export const generateChatTitle = async (content) => {
   }
 };
 
-export const generateAIResponse = async (messages, onEvent) => {
+export const generateAIResponse = async (
+  messages,
+  onEvent,
+  options = {},
+) => {
   try {
+    const {
+      documentId = null,
+      userId = null,
+    } = options;
+
     const latestMessage =
       messages[messages.length - 1]?.content?.trim() || "";
 
@@ -70,66 +72,116 @@ export const generateAIResponse = async (messages, onEvent) => {
       throw new Error("Message is required");
     }
 
+    let prompt;
+    let task;
+
     /*
-     * The latest message may contain PDF content because the
-     * controller injects extracted PDF text into the AI context.
-     *
-     * Therefore we must NOT use the whole latest message as
-     * the Tavily query.
+     * --------------------------------------------------
+     * PDF RAG
+     * --------------------------------------------------
      */
+    if (documentId) {
+      if (!userId) {
+        throw new Error(
+          "User ID is required for PDF retrieval",
+        );
+      }
 
-    const pdfMarker = "\n\nAttached PDF:";
+      onEvent({
+        type: "status",
+        status: "retrieving",
+      });
 
-    const markerIndex = latestMessage.indexOf(pdfMarker);
+      const ragContext =
+        await retrievalService.buildContext({
+          query: latestMessage,
+          userId,
+          documentId,
+          topK: 5,
+        });
 
-    const searchQuery =
-      markerIndex !== -1
-        ? latestMessage.slice(0, markerIndex).trim()
-        : latestMessage;
+      if (!ragContext.trim()) {
+        throw new Error(
+          "No relevant information found in the PDF",
+        );
+      }
 
-    if (!searchQuery) {
-      throw new Error("Search query is required");
+      prompt = `
+You are a helpful AI assistant answering questions about a user's PDF document.
+
+Use ONLY the retrieved document context below to answer questions about the PDF.
+
+If the answer cannot be found in the retrieved context, clearly say that the information is not available in the relevant document sections.
+
+Do not invent facts.
+
+Retrieved Document Context:
+${ragContext}
+
+Conversation:
+${messages
+  .map(
+    (msg) =>
+      `${msg.role}: ${msg.content || ""}`,
+  )
+  .join("\n")}
+`;
+
+      task = "ragGeneration";
     }
 
-    console.log(
-      "TAVILY SEARCH QUERY:",
-      JSON.stringify(searchQuery),
-    );
+    /*
+     * --------------------------------------------------
+     * NORMAL WEB CHAT
+     * --------------------------------------------------
+     */
+    else {
+      onEvent({
+        type: "status",
+        status: "searching",
+      });
 
-    console.log(
-      "TAVILY SEARCH QUERY LENGTH:",
-      searchQuery.length,
-    );
+      const searchResults =
+        await tavilyTool.invoke(
+          latestMessage,
+        );
 
-    onEvent({
-      type: "status",
-      status: "searching",
-    });
-
-    const searchResults =
-      await tavilyTool.invoke(searchQuery);
-
-    const prompt = `
+      prompt = `
 You are a helpful AI assistant.
 
-Use the attached document content when the user asks about the document.
+Use the internet results below when they are relevant.
 
 Internet Results:
 ${searchResults}
 
 Conversation:
 ${messages
-  .map((msg) => `${msg.role}: ${msg.content || ""}`)
+  .map(
+    (msg) =>
+      `${msg.role}: ${msg.content || ""}`,
+  )
   .join("\n")}
 `;
+
+      task = "chat";
+    }
 
     onEvent({
       type: "status",
       status: "generating",
     });
 
-    const stream = await mistral.chat.stream({
-      model: MODEL,
+    /*
+     * --------------------------------------------------
+     * AI RUNTIME
+     *
+     * task -> modelRegistry
+     *      -> provider
+     *      -> actual model
+     * --------------------------------------------------
+     */
+    const stream = await aiRuntime.stream({
+      task,
       temperature: 0.7,
       messages: [
         {
@@ -141,7 +193,8 @@ ${messages
 
     for await (const chunk of stream) {
       const content =
-        chunk.data?.choices?.[0]?.delta?.content || "";
+        chunk.data?.choices?.[0]?.delta?.content ||
+        "";
 
       if (content) {
         onEvent({
@@ -155,7 +208,11 @@ ${messages
       type: "done",
     });
   } catch (error) {
-    console.error("AI service error:", error);
+    console.error(
+      "AI service error:",
+      error,
+    );
+
     throw error;
   }
 };

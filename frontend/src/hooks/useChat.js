@@ -359,6 +359,7 @@ export const useChat = () => {
           name: file.name,
           mimeType: file.type || "application/pdf",
           extractedText: pdfData.text,
+          documentId: pdfData.documentId,
         },
       });
 
@@ -381,8 +382,8 @@ export const useChat = () => {
       await askAIStream({
         chatId,
         message: userContent,
+        documentId: pdfData.documentId,
         signal: controller.signal,
-
         onEvent: (event) => {
           if (event.type === "status") {
             dispatch(setGenerationStatus(event.status));

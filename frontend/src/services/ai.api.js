@@ -13,6 +13,7 @@ export const askAI = async (payload) => {
 export const askAIStream = async ({
   chatId,
   message,
+  documentId,
   onEvent,
   signal,
 }) => {
@@ -27,6 +28,7 @@ export const askAIStream = async ({
       body: JSON.stringify({
         chatId,
         message,
+         documentId,
       }),
       signal,
     },

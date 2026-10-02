@@ -20,6 +20,7 @@ const messageSchema = new mongoose.Schema(
   mimeType: String,
   url: String,
   extractedText: String,
+   documentId: String,
 }
   },
   { timestamps: true },
