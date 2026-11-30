@@ -41,7 +41,7 @@ authRouter.get(
   },
 );
 
-authRouter.get("/me", isAuthenticated, (req, res) => {
+authRouter.get("/me", (req, res) => {
   console.log("----- AUTH CHECK -----");
   console.log("Session ID:", req.sessionID);
   console.log("Session:", req.session);

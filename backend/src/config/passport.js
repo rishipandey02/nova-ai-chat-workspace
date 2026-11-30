@@ -32,10 +32,25 @@ passport.use(
 );
 
 passport.serializeUser((user, done) => {
-  done(null, user.id);
+  const id = user.id ?? user._id?.toString();
+
+  if (!id) {
+    return done(new Error("User ID not found for serialization"));
+  }
+
+  done(null, id);
 });
 
 passport.deserializeUser(async (id, done) => {
-  const user = await userModel.findById(id);
-  done(null, user);
+  try {
+    const user = await userModel.findById(id);
+
+    if (!user) {
+      return done(null, false);
+    }
+
+    return done(null, user);
+  } catch (error) {
+    return done(error);
+  }
 });
