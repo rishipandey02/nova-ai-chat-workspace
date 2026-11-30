@@ -27,11 +27,15 @@ authRouter.get(
     failureRedirect: `${config.CLIENT_URL}/login`,
   }),
   (req, res, next) => {
+    console.log("Google authenticated:", req.user);
+    console.log("Session ID:", req.sessionID);
+    console.log("Session:", req.session);
     req.session.save((error) => {
       if (error) {
+         console.error("Session save error:", error);
         return next(error);
       }
-
+  console.log("Session saved successfully");
       res.redirect(config.CLIENT_URL);
     });
   },
@@ -41,6 +45,18 @@ authRouter.get(
   "/me",
   isAuthenticated,
   (req, res) => {
+     console.log("Session ID:", req.sessionID);
+  console.log("Session:", req.session);
+  console.log("User:", req.user);
+  console.log("Cookies:", req.cookies);
+
+    if (!req.user) {
+    return res.status(401).json({
+      message: "Unauthorized",
+      sessionID: req.sessionID,
+      cookies: req.cookies,
+    });
+  }
     res.json(req.user);
   },
 );
