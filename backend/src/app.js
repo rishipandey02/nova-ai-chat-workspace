@@ -14,6 +14,7 @@ import pdfRouter from "./routes/pdf.route.js";
 import MongoStore from "connect-mongo";
 
 const app = express();
+app.set("trust proxy", 1);
 
 app.use(express.json());
 app.use(morgan("dev"));

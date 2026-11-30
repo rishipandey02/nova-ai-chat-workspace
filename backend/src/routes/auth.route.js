@@ -12,13 +12,28 @@ authRouter.get(
   }),
 );
 
+// authRouter.get(
+//   "/google/callback",
+//   passport.authenticate("google", {
+//     failureRedirect: `${config.CLIENT_URL}/login`,
+//   }),
+//   (req, res) => {
+//     res.redirect(config.CLIENT_URL);
+//   },
+// );
 authRouter.get(
   "/google/callback",
   passport.authenticate("google", {
     failureRedirect: `${config.CLIENT_URL}/login`,
   }),
-  (req, res) => {
-    res.redirect(config.CLIENT_URL);
+  (req, res, next) => {
+    req.session.save((error) => {
+      if (error) {
+        return next(error);
+      }
+
+      res.redirect(config.CLIENT_URL);
+    });
   },
 );
 
