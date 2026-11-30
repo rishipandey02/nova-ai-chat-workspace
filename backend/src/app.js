@@ -26,29 +26,49 @@ app.use(
 })
 );
 
-app.use(
-session({
-  secret: config.SESSION_SECRET,
-  resave: false,
-  saveUninitialized: false,
+// app.use(
+// session({
+//   secret: config.SESSION_SECRET,
+//   resave: false,
+//   saveUninitialized: false,
 
-  store: MongoStore.create({
-    mongoUrl: config.MONGO_URI,
-    collectionName: "sessions",
+//   store: MongoStore.create({
+//     mongoUrl: config.MONGO_URI,
+//     collectionName: "sessions",
+//   }),
+
+//   cookie: {
+//     httpOnly: true,
+//     secure: process.env.NODE_ENV === "production",
+//     sameSite:
+//       process.env.NODE_ENV === "production"
+//         ? "none"
+//         : "lax",
+//     maxAge: 7 * 24 * 60 * 60 * 1000,
+//   },
+// })
+// );
+ app.use(
+  session({
+    name: "connect.sid",
+    secret: config.SESSION_SECRET,
+    resave: false,
+    saveUninitialized: false,
+
+    store: MongoStore.create({
+      mongoUrl: config.MONGO_URI,
+      collectionName: "sessions",
+    }),
+
+    cookie: {
+      httpOnly: true,
+      secure: true,
+      sameSite: "none",
+      maxAge: 7 * 24 * 60 * 60 * 1000,
+    },
   }),
-
-  cookie: {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite:
-      process.env.NODE_ENV === "production"
-        ? "none"
-        : "lax",
-    maxAge: 7 * 24 * 60 * 60 * 1000,
-  },
-})
 );
-
+ 
 app.use(passport.initialize());
 app.use(passport.session());
 
