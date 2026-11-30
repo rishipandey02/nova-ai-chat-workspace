@@ -32,58 +32,52 @@ authRouter.get(
     console.log("Session:", req.session);
     req.session.save((error) => {
       if (error) {
-         console.error("Session save error:", error);
+        console.error("Session save error:", error);
         return next(error);
       }
-  console.log("Session saved successfully");
+      console.log("Session saved successfully");
       res.redirect(config.CLIENT_URL);
     });
   },
 );
 
-authRouter.get(
-  "/me",
-  isAuthenticated,
-  (req, res) => {
-     console.log("Session ID:", req.sessionID);
+authRouter.get("/me", isAuthenticated, (req, res) => {
+  console.log("----- AUTH CHECK -----");
+  console.log("Session ID:", req.sessionID);
   console.log("Session:", req.session);
   console.log("User:", req.user);
   console.log("Cookies:", req.cookies);
+  console.log("Signed Cookies:", req.signedCookies);
 
-    if (!req.user) {
+  if (!req.user) {
     return res.status(401).json({
       message: "Unauthorized",
       sessionID: req.sessionID,
       cookies: req.cookies,
     });
   }
-    res.json(req.user);
-  },
-);
+  res.json(req.user);
+});
 
-authRouter.post(
-  "/logout",
-  isAuthenticated,
-  (req, res, next) => {
-    req.logout((error) => {
+authRouter.post("/logout", isAuthenticated, (req, res, next) => {
+  req.logout((error) => {
+    if (error) {
+      return next(error);
+    }
+
+    req.session.destroy((error) => {
       if (error) {
         return next(error);
       }
 
-      req.session.destroy((error) => {
-        if (error) {
-          return next(error);
-        }
+      res.clearCookie("connect.sid");
 
-        res.clearCookie("connect.sid");
-
-        return res.status(200).json({
-          success: true,
-          message: "Logged out successfully",
-        });
+      return res.status(200).json({
+        success: true,
+        message: "Logged out successfully",
       });
     });
-  },
-);
+  });
+});
 
 export default authRouter;
